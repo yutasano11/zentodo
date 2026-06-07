@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ToDoリスト</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Segoe UI', sans-serif;
+      background: #f0f2f5;
+      display: flex;
+      justify-content: center;
+      padding: 40px 16px;
+    }
+    .container {
+      background: #fff;
+      border-radius: 12px;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.1);
+      padding: 32px;
+      width: 100%;
+      max-width: 480px;
+    }
+    h1 { font-size: 1.6rem; color: #333; margin-bottom: 24px; text-align: center; }
+    .input-row {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 24px;
+    }
+    input[type="text"] {
+      flex: 1;
+      padding: 10px 14px;
+      border: 2px solid #ddd;
+      border-radius: 8px;
+      font-size: 1rem;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+    input[type="text"]:focus { border-color: #4a90e2; }
+    button.add-btn {
+      padding: 10px 18px;
+      background: #4a90e2;
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      font-size: 1rem;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+    button.add-btn:hover { background: #357abd; }
+    ul { list-style: none; }
+    li {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 0;
+      border-bottom: 1px solid #f0f0f0;
+    }
+    li:last-child { border-bottom: none; }
+    li .text {
+      flex: 1;
+      font-size: 1rem;
+      color: #333;
+      cursor: pointer;
+      transition: color 0.2s;
+    }
+    li.done .text {
+      text-decoration: line-through;
+      color: #aaa;
+    }
+    .check-btn {
+      width: 24px; height: 24px;
+      border-radius: 50%;
+      border: 2px solid #4a90e2;
+      background: transparent;
+      cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0;
+      transition: background 0.2s;
+    }
+    .done .check-btn { background: #4a90e2; }
+    .check-btn::after { content: '✓'; color: #fff; font-size: 12px; }
+    .del-btn {
+      background: none;
+      border: none;
+      color: #ccc;
+      font-size: 1.2rem;
+      cursor: pointer;
+      padding: 0 4px;
+      transition: color 0.2s;
+    }
+    .del-btn:hover { color: #e74c3c; }
+    .empty { text-align: center; color: #aaa; padding: 24px 0; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>📝 ToDoリスト</h1>
+    <div class="input-row">
+      <input type="text" id="todoInput" placeholder="タスクを入力..." />
+      <button class="add-btn" onclick="addTodo()">追加</button>
+    </div>
+    <ul id="todoList"></ul>
+    <p class="empty" id="emptyMsg">タスクがありません</p>
+  </div>
+
+  <script>
+    async function loadTodos() {
+      const res = await fetch('/api/todos');
+      const todos = await res.json();
+      render(todos);
+    }
+
+    async function addTodo() {
+      const input = document.getElementById('todoInput');
+      const text = input.value.trim();
+      if (!text) return;
+      await fetch('/api/todos', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text })
+      });
+      input.value = '';
+      loadTodos();
+    }
+
+    async function toggleTodo(id) {
+      await fetch(`/api/todos/${id}`, { method: 'PUT' });
+      loadTodos();
+    }
+
+    async function deleteTodo(id) {
+      await fetch(`/api/todos/${id}`, { method: 'DELETE' });
+      loadTodos();
+    }
+
+    function render(todos) {
+      const list = document.getElementById('todoList');
+      const empty = document.getElementById('emptyMsg');
+      empty.style.display = todos.length === 0 ? 'block' : 'none';
+      list.innerHTML = todos.map(t => `
+        <li class="${t.done ? 'done' : ''}">
+          <button class="check-btn" onclick="toggleTodo(${t.id})"></button>
+          <span class="text" onclick="toggleTodo(${t.id})">${escapeHtml(t.text)}</span>
+          <button class="del-btn" onclick="deleteTodo(${t.id})">×</button>
+        </li>
+      `).join('');
+    }
+
+    function escapeHtml(str) {
+      return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    }
+
+    document.getElementById('todoInput').addEventListener('keydown', e => {
+      if (e.key === 'Enter') addTodo();
+    });
+
+    loadTodos();
+  </script>
+</body>
+</html>
