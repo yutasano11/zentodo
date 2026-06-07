@@ -19,14 +19,17 @@
       box-shadow: 0 4px 20px rgba(0,0,0,0.1);
       padding: 32px;
       width: 100%;
-      max-width: 480px;
+      max-width: 540px;
     }
     h1 { font-size: 1.6rem; color: #333; margin-bottom: 24px; text-align: center; }
-    .input-row {
+
+    .input-area {
       display: flex;
+      flex-direction: column;
       gap: 8px;
       margin-bottom: 24px;
     }
+    .input-row { display: flex; gap: 8px; }
     input[type="text"] {
       flex: 1;
       padding: 10px 14px;
@@ -37,6 +40,18 @@
       transition: border-color 0.2s;
     }
     input[type="text"]:focus { border-color: #4a90e2; }
+    input[type="date"] {
+      padding: 10px 14px;
+      border: 2px solid #ddd;
+      border-radius: 8px;
+      font-size: 0.9rem;
+      outline: none;
+      color: #555;
+      transition: border-color 0.2s;
+    }
+    input[type="date"]:focus { border-color: #4a90e2; }
+    .date-label { font-size: 0.82rem; color: #888; padding-left: 2px; }
+
     button.add-btn {
       padding: 10px 18px;
       background: #4a90e2;
@@ -46,8 +61,10 @@
       font-size: 1rem;
       cursor: pointer;
       transition: background 0.2s;
+      white-space: nowrap;
     }
     button.add-btn:hover { background: #357abd; }
+
     ul { list-style: none; }
     li {
       display: flex;
@@ -57,17 +74,23 @@
       border-bottom: 1px solid #f0f0f0;
     }
     li:last-child { border-bottom: none; }
-    li .text {
-      flex: 1;
+
+    .todo-body { flex: 1; display: flex; flex-direction: column; gap: 3px; cursor: pointer; }
+    .todo-text {
       font-size: 1rem;
       color: #333;
-      cursor: pointer;
       transition: color 0.2s;
     }
-    li.done .text {
-      text-decoration: line-through;
-      color: #aaa;
+    .todo-due {
+      font-size: 0.78rem;
+      color: #888;
     }
+    .todo-due.overdue { color: #e74c3c; font-weight: bold; }
+    .todo-due.soon { color: #e67e22; font-weight: bold; }
+
+    li.done .todo-text { text-decoration: line-through; color: #aaa; }
+    li.done .todo-due { color: #ccc !important; }
+
     .check-btn {
       width: 24px; height: 24px;
       border-radius: 50%;
@@ -80,6 +103,7 @@
     }
     .done .check-btn { background: #4a90e2; }
     .check-btn::after { content: '✓'; color: #fff; font-size: 12px; }
+
     .del-btn {
       background: none;
       border: none;
@@ -88,6 +112,7 @@
       cursor: pointer;
       padding: 0 4px;
       transition: color 0.2s;
+      flex-shrink: 0;
     }
     .del-btn:hover { color: #e74c3c; }
     .empty { text-align: center; color: #aaa; padding: 24px 0; }
@@ -96,9 +121,15 @@
 <body>
   <div class="container">
     <h1>📝 ToDoリスト</h1>
-    <div class="input-row">
-      <input type="text" id="todoInput" placeholder="タスクを入力..." />
-      <button class="add-btn" onclick="addTodo()">追加</button>
+    <div class="input-area">
+      <div class="input-row">
+        <input type="text" id="todoInput" placeholder="タスクを入力..." />
+        <button class="add-btn" onclick="addTodo()">追加</button>
+      </div>
+      <div class="input-row" style="align-items:center; gap:8px;">
+        <span class="date-label">期限：</span>
+        <input type="date" id="dueDateInput" />
+      </div>
     </div>
     <ul id="todoList"></ul>
     <p class="empty" id="emptyMsg">タスクがありません</p>
@@ -113,14 +144,16 @@
 
     async function addTodo() {
       const input = document.getElementById('todoInput');
+      const dateInput = document.getElementById('dueDateInput');
       const text = input.value.trim();
       if (!text) return;
       await fetch('/api/todos', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text })
+        body: JSON.stringify({ text, dueDate: dateInput.value || null })
       });
       input.value = '';
+      dateInput.value = '';
       loadTodos();
     }
 
@@ -134,6 +167,21 @@
       loadTodos();
     }
 
+    function dueDateLabel(dueDate, done) {
+      if (!dueDate) return '';
+      const today = new Date(); today.setHours(0,0,0,0);
+      const due = new Date(dueDate);
+      const diff = Math.round((due - today) / (1000 * 60 * 60 * 24));
+      let cls = '';
+      let label = `期限: ${dueDate}`;
+      if (!done) {
+        if (diff < 0) { cls = 'overdue'; label += '（期限切れ）'; }
+        else if (diff === 0) { cls = 'soon'; label += '（今日）'; }
+        else if (diff === 1) { cls = 'soon'; label += '（明日）'; }
+      }
+      return `<span class="todo-due ${cls}">${label}</span>`;
+    }
+
     function render(todos) {
       const list = document.getElementById('todoList');
       const empty = document.getElementById('emptyMsg');
@@ -141,7 +189,10 @@
       list.innerHTML = todos.map(t => `
         <li class="${t.done ? 'done' : ''}">
           <button class="check-btn" onclick="toggleTodo(${t.id})"></button>
-          <span class="text" onclick="toggleTodo(${t.id})">${escapeHtml(t.text)}</span>
+          <div class="todo-body" onclick="toggleTodo(${t.id})">
+            <span class="todo-text">${escapeHtml(t.text)}</span>
+            ${dueDateLabel(t.dueDate, t.done)}
+          </div>
           <button class="del-btn" onclick="deleteTodo(${t.id})">×</button>
         </li>
       `).join('');
@@ -155,7 +206,28 @@
       if (e.key === 'Enter') addTodo();
     });
 
+    // --- ブラウザ通知（1日1回、翌日期限のタスクを一覧表示） ---
+    async function checkTomorrowNotification() {
+      if (!('Notification' in window)) return;
+
+      const today = new Date().toISOString().split('T')[0];
+      const lastNotified = localStorage.getItem('lastNotified');
+      if (lastNotified === today) return;
+
+      const permission = await Notification.requestPermission();
+      if (permission !== 'granted') return;
+
+      const res = await fetch('/api/tomorrow-todos');
+      const targets = await res.json();
+      if (targets.length === 0) return;
+
+      const body = targets.map((t, i) => `${i + 1}. ${t.text}`).join('\n');
+      new Notification(`ToDoリスト - 明日が期限のタスク（${targets.length}件）`, { body });
+      localStorage.setItem('lastNotified', today);
+    }
+
     loadTodos();
+    checkTomorrowNotification();
   </script>
 </body>
 </html>

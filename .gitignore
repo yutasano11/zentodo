@@ -1,2 +1,4 @@
 node_modules/
 .env
+todos.json
+server.log
